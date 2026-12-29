@@ -1,0 +1,33 @@
+# IDE & OS
+*.iml
+.idea/
+.DS_Store
+.kotlin
+.android-preview/
+
+# Build & Gradle caches
+.gradle/
+**/build/
+/build
+/captures
+.externalNativeBuild
+.cxx
+
+# Environment & Secrets (NEVER commit real credentials)
+.env
+.env.*
+!.env.example
+local.properties
+keystore.properties
+signing.properties
+
+# Keystores & Release artifacts
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.apk
+*.aab
+debug.keystore
+debug.keystore.base64
+my-upload-key.jks

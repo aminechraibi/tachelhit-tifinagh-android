@@ -1,0 +1,334 @@
+name: Android CI & Automatic Release
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-ci-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  APP_SLUG: tachelhit
+
+jobs:
+  ci:
+    name: Build, Test & Lint
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      version_name: ${{ steps.version.outputs.version_name }}
+      version_code: ${{ steps.version.outputs.version_code }}
+      needs_release: ${{ steps.check_release.outputs.needs_release }}
+      release_reason: ${{ steps.check_release.outputs.release_reason }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          accept-android-sdk-licenses: 'true'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Ensure debug keystore exists
+        run: |
+          if [ ! -f debug.keystore ]; then
+            keytool -genkeypair -v \
+              -keystore debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=Android Debug,O=Android,C=US"
+          fi
+
+      - name: Resolve versionName and versionCode from Gradle
+        id: version
+        run: |
+          VNAME=$(grep -E '^\s*versionName\s*=\s*"' app/build.gradle.kts | head -n1 | sed -E 's/.*"([^"]+)".*/\1/')
+          VCODE=$(grep -E '^\s*versionCode\s*=\s*[0-9]+' app/build.gradle.kts | head -n1 | sed -E 's/.*=\s*([0-9]+).*/\1/')
+          if [ -z "$VNAME" ] || [ -z "$VCODE" ]; then
+            echo "ERROR: Could not resolve versionName/versionCode from app/build.gradle.kts"
+            exit 1
+          fi
+          echo "Resolved versionName=$VNAME versionCode=$VCODE"
+          echo "version_name=$VNAME" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VCODE" >> "$GITHUB_OUTPUT"
+
+      - name: Check whether a new GitHub Release is needed
+        id: check_release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CURRENT_NAME: ${{ steps.version.outputs.version_name }}
+          CURRENT_CODE: ${{ steps.version.outputs.version_code }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            echo "needs_release=false" >> "$GITHUB_OUTPUT"
+            echo "release_reason=Pull request — CI only" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          TAG="v${CURRENT_NAME}"
+          if gh api "repos/${{ github.repository }}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
+            echo "Tag ${TAG} already exists."
+            LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "")
+            if [ "$LATEST_TAG" = "$TAG" ]; then
+              echo "needs_release=false" >> "$GITHUB_OUTPUT"
+              echo "release_reason=Current version ${TAG} is already published — CI only" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            echo "ERROR: Tag ${TAG} already exists but does not match latest published release (${LATEST_TAG})."
+            exit 1
+          fi
+
+          LATEST_BODY=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.body' 2>/dev/null || echo "")
+          LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "")
+          if [ -z "$LATEST_TAG" ]; then
+            echo "No previous published release found — publishing initial release ${TAG}."
+            echo "needs_release=true" >> "$GITHUB_OUTPUT"
+            echo "release_reason=Initial release ${TAG}" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          PREV_NAME="${LATEST_TAG#v}"
+          PREV_CODE=$(echo "$LATEST_BODY" | grep -Eo 'versionCode:[[:space:]]*[0-9]+' | head -n1 | grep -Eo '[0-9]+' || echo "0")
+
+          if [ "$CURRENT_CODE" -lt "$PREV_CODE" ]; then
+            echo "ERROR: versionCode downgrade detected (${CURRENT_CODE} < ${PREV_CODE})."
+            exit 1
+          fi
+          if [ "$CURRENT_CODE" -eq "$PREV_CODE" ] && [ "$CURRENT_NAME" != "$PREV_NAME" ]; then
+            echo "ERROR: versionName changed (${PREV_NAME} -> ${CURRENT_NAME}) without incrementing versionCode (${CURRENT_CODE})."
+            exit 1
+          fi
+
+          HIGHER_NAME=$(printf '%s\n%s\n' "$PREV_NAME" "$CURRENT_NAME" | sort -V | tail -n1)
+          if [ "$CURRENT_NAME" = "$PREV_NAME" ] || [ "$HIGHER_NAME" != "$CURRENT_NAME" ]; then
+            echo "ERROR: versionName must increase (${PREV_NAME} -> ${CURRENT_NAME})."
+            exit 1
+          fi
+
+          if [ "$CURRENT_CODE" -le "$PREV_CODE" ]; then
+            echo "ERROR: versionCode must strictly increase (${PREV_CODE} -> ${CURRENT_CODE})."
+            exit 1
+          fi
+
+          echo "needs_release=true" >> "$GITHUB_OUTPUT"
+          echo "release_reason=Version increased ${PREV_NAME} (${PREV_CODE}) -> ${CURRENT_NAME} (${CURRENT_CODE})" >> "$GITHUB_OUTPUT"
+
+      - name: Run debug build, unit tests, lint, and R8 check (with retry)
+        run: |
+          retry() {
+            local n=1
+            local max=3
+            until "$@"; do
+              if [ $n -ge $max ]; then
+                return 1
+              fi
+              n=$((n + 1))
+              echo "Attempt $n/$max..."
+              sleep 5
+            done
+          }
+          chmod +x gradlew
+          retry ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:minifyReleaseWithR8 --stacktrace
+
+      - name: Upload test and lint reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-failure-reports
+          path: |
+            app/build/reports/tests/
+            app/build/reports/lint-results-debug.*
+          retention-days: 14
+
+  release:
+    name: Build Signed APK & Publish Release
+    needs: ci
+    if: needs.ci.outputs.needs_release == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd # v4.0.4
+        with:
+          accept-android-sdk-licenses: 'true'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+
+      - name: Validate secrets and decode release keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for var in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!var}" ]; then
+              echo "ERROR: Required GitHub secret '$var' is missing."
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-upload.jks"
+          keytool -list -v \
+            -keystore "$RUNNER_TEMP/release-upload.jks" \
+            -storepass "$ANDROID_KEYSTORE_PASSWORD" \
+            -alias "$ANDROID_KEY_ALIAS" >/dev/null
+          echo "Keystore integrity and alias verified."
+
+      - name: Build signed release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release-upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --stacktrace
+
+      - name: Verify APK signature, metadata, secrets scan, and checksum
+        env:
+          VERSION_NAME: ${{ needs.ci.outputs.version_name }}
+          VERSION_CODE: ${{ needs.ci.outputs.version_code }}
+          KEYSTORE_PATH: ${{ runner.temp }}/release-upload.jks
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          if [ ! -f "$RAW_APK" ]; then
+            echo "ERROR: Signed release APK not found at $RAW_APK"
+            exit 1
+          fi
+
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -n1)
+          AAPT2=$(find "$ANDROID_HOME/build-tools" -name aapt2 | sort -V | tail -n1)
+
+          "$APKSIGNER" verify --verbose --print-certs "$RAW_APK" > /tmp/apksigner.txt
+          APK_FP=$(grep -i "SHA-256 digest:" /tmp/apksigner.txt | head -n1 | awk '{print toupper($NF)}' | tr -d ':')
+          KS_FP=$(keytool -list -v -keystore "$KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" \
+            | grep -i "SHA256:" | head -n1 | awk '{print toupper($NF)}' | tr -d ':')
+          if [ -z "$APK_FP" ] || [ "$APK_FP" != "$KS_FP" ]; then
+            echo "ERROR: APK certificate fingerprint mismatch!"
+            exit 1
+          fi
+          echo "Verified signing certificate SHA-256 fingerprint matches keystore."
+
+          BADGING=$("$AAPT2" dump badging "$RAW_APK")
+          echo "$BADGING" | head -n5
+          echo "$BADGING" | grep -q "versionName='${VERSION_NAME}'"
+          echo "$BADGING" | grep -q "versionCode='${VERSION_CODE}'"
+          if echo "$BADGING" | grep -q "application-debuggable"; then
+            echo "ERROR: Release APK is debuggable!"
+            exit 1
+          fi
+
+          # Heuristic credential scan (does not guarantee absence of all possible secrets)
+          if unzip -p "$RAW_APK" 'classes*.dex' 2>/dev/null | strings | grep -Eq 'AIza[0-9A-Za-z_-]{30,}'; then
+            echo "ERROR: Potential embedded Google API key pattern detected in APK DEX!"
+            exit 1
+          fi
+
+          OUT_APK="${APP_SLUG}-v${VERSION_NAME}-release.apk"
+          cp "$RAW_APK" "$OUT_APK"
+          sha256sum "$OUT_APK" > "${OUT_APK}.sha256"
+          sha256sum -c "${OUT_APK}.sha256"
+
+      - name: Upload release artifacts (30-day retention)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release
+          path: |
+            ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk
+            ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk.sha256
+          retention-days: 30
+
+      - name: Create and push git tag and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION_NAME: ${{ needs.ci.outputs.version_name }}
+          VERSION_CODE: ${{ needs.ci.outputs.version_code }}
+          RELEASE_APK: ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk
+        run: |
+          TAG="v${VERSION_NAME}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "Release $TAG (versionCode $VERSION_CODE)" "${GITHUB_SHA}"
+          git push origin "$TAG"
+
+          cat <<EOF > /tmp/release_notes.md
+          ## Tachelhit ${TAG}
+          - **Application ID:** \`com.aistudio.tachelhit.tifnag\`
+          - **versionName:** ${VERSION_NAME}
+          - **versionCode:** ${VERSION_CODE}
+          - **Minimum Android:** Android 7.0 (API 24)
+          - **APK:** \`${RELEASE_APK}\`
+
+          ### Changes
+          See [CHANGELOG.md](CHANGELOG.md) for full details.
+
+          ### Verify Checksum
+          \`\`\`bash
+          sha256sum -c ${RELEASE_APK}.sha256
+          \`\`\`
+          EOF
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          tag_name: v${{ needs.ci.outputs.version_name }}
+          name: Tachelhit v${{ needs.ci.outputs.version_name }}
+          body_path: /tmp/release_notes.md
+          fail_on_unmatched_files: true
+          files: |
+            ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk
+            ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk.sha256
+
+      - name: Verify published release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.ci.outputs.version_name }}
+          RELEASE_APK: ${{ env.APP_SLUG }}-v${{ needs.ci.outputs.version_name }}-release.apk
+        run: |
+          gh release view "$TAG" --json tagName,assets --jq '{tag: .tagName, assets: [.assets[] | {name: .name, size: .size}]}'
+          mkdir -p /tmp/verify_dl
+          gh release download "$TAG" -D /tmp/verify_dl -p "${RELEASE_APK}" -p "${RELEASE_APK}.sha256"
+          (cd /tmp/verify_dl && sha256sum -c "${RELEASE_APK}.sha256")
+          rm -rf /tmp/verify_dl
+
+      - name: Clean up temporary signing files
+        if: always()
+        run: |
+          rm -f "$RUNNER_TEMP/release-upload.jks" /tmp/apksigner.txt /tmp/release_notes.md

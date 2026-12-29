@@ -1,0 +1,6 @@
+{
+  "name": "Tachelhit",
+  "description": "Offline-first Tachelhit language learning app starting with Chapter 1: the IRCAM Neo-Tifinagh alphabet, pronunciation guides, guided handwriting, spaced repetition, and practice games.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
