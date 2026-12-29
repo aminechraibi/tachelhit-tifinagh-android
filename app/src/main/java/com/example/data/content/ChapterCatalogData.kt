@@ -71,9 +71,18 @@ object ChapterCatalogData {
             routeKey = "practice_hub"
         ),
         ChapterSection(
-            id = "sec_8_words",
+            id = "sec_syllables",
             chapterId = TifinaghAlphabetData.CHAPTER_ID,
             order = 8,
+            title = "Syllable Formation",
+            purpose = "Combine consonants and vowels (e.g. ⴱ + ⴰ → ⴱⴰ), listen, read aloud, and build fluency before words.",
+            interactionLabel = "Interactive lab",
+            routeKey = "syllable_formation"
+        ),
+        ChapterSection(
+            id = "sec_8_words",
+            chapterId = TifinaghAlphabetData.CHAPTER_ID,
+            order = 9,
             title = "Read your first examples",
             purpose = "Assemble everyday Souss Tachelhit words using letters you know.",
             interactionLabel = "Word builder",
@@ -82,7 +91,7 @@ object ChapterCatalogData {
         ChapterSection(
             id = "sec_9_review",
             chapterId = TifinaghAlphabetData.CHAPTER_ID,
-            order = 9,
+            order = 10,
             title = "Review due",
             purpose = "Revisit letters right before you forget them — zero streak pressure.",
             interactionLabel = "Adaptive review",
@@ -91,7 +100,7 @@ object ChapterCatalogData {
         ChapterSection(
             id = "sec_10_challenge",
             chapterId = TifinaghAlphabetData.CHAPTER_ID,
-            order = 10,
+            order = 11,
             title = "Chapter challenge",
             purpose = "Mixed assessment with a clear breakdown by learning skill.",
             interactionLabel = "Assessment",
@@ -104,10 +113,10 @@ object ChapterCatalogData {
             id = TifinaghAlphabetData.CHAPTER_ID,
             number = 1,
             title = "Alphabet — Neo-Tifinagh",
-            description = "Build solid foundations across all 33 IRCAM Neo-Tifinagh letters with sound cues, handwriting, contrasts, and early reading.",
+            description = "Build solid foundations across all 33 IRCAM Neo-Tifinagh letters with sound cues, handwriting, syllable formation, contrasts, and early reading.",
             status = ChapterStatus.AVAILABLE,
-            contentVersion = 1,
-            exampleCapabilities = "Recognition, listening, tracing, memory games, word building, assessment",
+            contentVersion = 2,
+            exampleCapabilities = "Recognition, listening, tracing, syllable formation, memory games, word building, assessment",
             sections = chapter1Sections
         ),
         Chapter(

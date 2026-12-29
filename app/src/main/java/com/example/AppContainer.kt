@@ -4,6 +4,7 @@ import android.content.Context
 import com.example.data.audio.TachelhitAudioPlayer
 import com.example.data.audio.VoiceRecorderImpl
 import com.example.data.content.ContentRepositoryImpl
+import com.example.data.content.SyllableRepositoryImpl
 import com.example.data.diagnostics.AppLogger
 import com.example.data.local.AppDatabase
 import com.example.data.local.ProgressRepositoryImpl
@@ -13,6 +14,7 @@ import com.example.domain.contract.ContentRepository
 import com.example.domain.contract.ProgressRepository
 import com.example.domain.contract.ReviewScheduler
 import com.example.domain.contract.SettingsRepository
+import com.example.domain.contract.SyllableContentRepository
 import com.example.domain.contract.VoiceRecorder
 import com.example.domain.engine.ReviewSchedulerImpl
 
@@ -26,6 +28,7 @@ class AppContainer(context: Context) {
 
     val reviewScheduler: ReviewScheduler = ReviewSchedulerImpl()
     val contentRepository: ContentRepository = ContentRepositoryImpl()
+    val syllableRepository: SyllableContentRepository = SyllableRepositoryImpl()
     val progressRepository: ProgressRepository = ProgressRepositoryImpl(
         database = database,
         progressDao = database.progressDao(),

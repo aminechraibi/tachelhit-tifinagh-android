@@ -38,8 +38,8 @@ fun Chapter.localized(lang: AppLanguage): LocalizedChapter = when (lang) {
     AppLanguage.ARABIC -> when (id) {
         "ch1_alphabet" -> LocalizedChapter(
             title = "الأبجدية — تيفيناغ الجديدة",
-            description = "إتقان حروف تيفيناغ الـ 33 مع الصوت والكتابة والمقارنات والقراءة المبكرة.",
-            capabilities = "التعرّف، الاستماع، الكتابة، ألعاب الذاكرة، تركيب الكلمات، التقييم"
+            description = "إتقان حروف تيفيناغ الـ 33 مع الصوت والكتابة وتكوين المقاطع والمقارنات والقراءة المبكرة.",
+            capabilities = "التعرّف، الاستماع، الكتابة، تكوين المقاطع، ألعاب الذاكرة، تركيب الكلمات، التقييم"
         )
         "ch2_vocabulary" -> LocalizedChapter(
             title = "المفردات اليومية",
@@ -81,8 +81,8 @@ fun Chapter.localized(lang: AppLanguage): LocalizedChapter = when (lang) {
     AppLanguage.FRENCH -> when (id) {
         "ch1_alphabet" -> LocalizedChapter(
             title = "Alphabet — Néo-tifinagh",
-            description = "Maîtrisez les 33 lettres IRCAM avec son, écriture, contrastes et premiers mots.",
-            capabilities = "Reconnaissance, écoute, tracé, jeux mémoire, mots et évaluation"
+            description = "Maîtrisez les 33 lettres IRCAM avec son, écriture, syllabes, contrastes et premiers mots.",
+            capabilities = "Reconnaissance, écoute, tracé, syllabes, jeux mémoire, mots et évaluation"
         )
         "ch2_vocabulary" -> LocalizedChapter(
             title = "Vocabulaire du quotidien",
@@ -161,6 +161,11 @@ fun ChapterSection.localized(lang: AppLanguage): LocalizedSection = when (lang) 
             purpose = "تعزيز الاسترجاع النشط بألعاب قصيرة وممتعة.",
             interactionLabel = "ألعاب قصيرة"
         )
+        "sec_syllables" -> LocalizedSection(
+            title = "تكوين المقاطع",
+            purpose = "اجمع الصوامت والحركات (مثل ⴱ + ⴰ ← ⴱⴰ)، واستمع واقرأ بصوت عالٍ قبل الكلمات.",
+            interactionLabel = "مختبر تفاعلي"
+        )
         "sec_8_words" -> LocalizedSection(
             title = "اقرأ أولى الكلمات",
             purpose = "تركيب كلمات تشلحيت يومية بالحروف التي تعلّمتها.",
@@ -213,6 +218,11 @@ fun ChapterSection.localized(lang: AppLanguage): LocalizedSection = when (lang) 
             title = "Jouer pour retenir",
             purpose = "Renforcer la mémoire active grâce à des mini-jeux variés.",
             interactionLabel = "Mini-jeux"
+        )
+        "sec_syllables" -> LocalizedSection(
+            title = "Formation des syllabes",
+            purpose = "Combinez consonnes et voyelles (ex. ⴱ + ⴰ → ⴱⴰ), écoutez et lisez avant les mots.",
+            interactionLabel = "Atelier"
         )
         "sec_8_words" -> LocalizedSection(
             title = "Lire vos premiers mots",

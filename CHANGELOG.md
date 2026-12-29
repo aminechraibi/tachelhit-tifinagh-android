@@ -3,6 +3,20 @@
 All notable changes to **Tachelhit** are documented in this file.
 This project follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0] - 2026-12-29
+
+### Added
+- Reusable **Formation des syllabes / Syllable Formation** module integrated into Chapter 1 right after alphabet recognition/pronunciation and before simple words (`sec_syllables`).
+- Interactive **Syllable Lab** with animated `C + V → CV` joining (starting with `ⴱ + ⴰ → ⴱⴰ`, `ⴱ + ⵉ → ⴱⵉ`, `ⴱ + ⵓ → ⴱⵓ`), orthographic vs. phonetic readouts, honest reference audio status, and optional local pronunciation recording.
+- All 6 varied activities (**A. Discover**, **B. Listen & Identify**, **C. Read Aloud**, **D. Build a Syllable**, **E. Memory Challenge**, **F. Quick Challenge**) across 6 progressive levels (including Level 5 sound sequences and Level 6 bridges to verified `ExampleWord` entries).
+- Linguistic safeguards: only the 3 full IRCAM vowels (`ⴰ`, `ⵉ`, `ⵓ`) combine freely; schwa `ⴻ` is flagged epenthetic; labiovelar `ⴽⵯ`/`ⴳⵯ` omit redundant `*kʷu`/`*gʷu`; emphatic `ⵟ`/`ⴹ` include pharyngeal vowel coloring IPA/notes.
+- Full localization in **Arabic** (default RTL), **French**, and **English**, with LTR-isolated syllable cards so joining order stays faithful.
+- Unit & Robolectric tests (`SyllableFormationDomainTest` and isolated Room syllable progress persistence).
+
+### Changed
+- Bumped `versionName` to `1.2.0` (`versionCode = 3`) and Chapter 1 `contentVersion` to `2`.
+- Hardened `.github/workflows/release.yml` for initial releases (no prior release 404 handling), markdown-bold `versionCode` parsing, and whitespace-safe `ANDROID_KEYSTORE_BASE64` decoding.
+
 ## [1.1.0] - 2026-12-28
 
 ### Added

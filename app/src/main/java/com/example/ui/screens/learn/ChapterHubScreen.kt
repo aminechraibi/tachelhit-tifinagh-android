@@ -79,6 +79,7 @@ fun ChapterHubScreen(
     onOpenIntro: () -> Unit,
     onOpenAlphabet: () -> Unit,
     onOpenLetter: (String) -> Unit,
+    onOpenSyllables: () -> Unit,
     onOpenChapterPracticeHub: () -> Unit,
     onStartExercise: (ExerciseKind, Boolean) -> Unit,
     onOpenAssessment: () -> Unit
@@ -318,6 +319,7 @@ fun ChapterHubScreen(
                                         "practice_write" -> onStartExercise(ExerciseKind.WRITE_FROM_MEMORY, false)
                                         "practice_contrast" -> onStartExercise(ExerciseKind.LISTEN_DETECTIVE, false)
                                         "practice_hub" -> onOpenChapterPracticeHub()
+                                        "syllable_formation" -> onOpenSyllables()
                                         "practice_words" -> onStartExercise(ExerciseKind.BUILD_A_WORD, false)
                                         "practice_review" -> onStartExercise(ExerciseKind.MIXED_CHALLENGE, true)
                                         "assessment" -> onOpenAssessment()

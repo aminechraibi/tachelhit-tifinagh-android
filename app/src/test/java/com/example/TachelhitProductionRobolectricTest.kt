@@ -36,8 +36,8 @@ class TachelhitProductionRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val info = AppInfoProvider.get(context)
         assertEquals("Tachelhit", info.appName)
-        assertEquals("1.1.0", info.versionName)
-        assertEquals(2L, info.versionCode)
+        assertEquals("1.2.0", info.versionName)
+        assertEquals(3L, info.versionCode)
     }
 
     @Test
@@ -76,7 +76,7 @@ class TachelhitProductionRobolectricTest {
             val snapshot = repo.exportSnapshot()
             val json = BackupSerializer.exportToJson(
                 packageName = context.packageName,
-                versionName = "1.1.0",
+                versionName = "1.2.0",
                 settings = UserSettings(
                     themeMode = ThemeMode.LIGHT,
                     appLanguage = AppLanguage.FRENCH,
@@ -124,5 +124,33 @@ class TachelhitProductionRobolectricTest {
         assertEquals(2, twice.first().count)
         assertEquals(100L, twice.first().firstSeenMs)
         assertEquals(250L, twice.first().lastSeenMs)
+    }
+
+    @Test
+    fun syllableProgressPersistsIsolatedPerChapter() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = Room.inMemoryDatabaseBuilder(context, AppDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        try {
+            val repo = ProgressRepositoryImpl(
+                database = db,
+                progressDao = db.progressDao(),
+                attemptDao = db.attemptDao(),
+                assessmentDao = db.assessmentDao(),
+                reviewScheduler = ReviewSchedulerImpl()
+            )
+            repo.markLetterSeen("syl_yab_ya", "ch1_alphabet")
+            repo.recordAttempt("syl_yab_ya", SkillType.SOUND_ASSOCIATION, ExerciseKind.HEAR_AND_CHOOSE, true, 1100L, null, "ch1_alphabet")
+            repo.recordAttempt("syl_ch2_demo", SkillType.VISUAL_RECOGNITION, ExerciseKind.FIND_THE_LETTER, true, 900L, null, "ch2_vocabulary")
+
+            val ch1 = repo.observeChapterProgress("ch1_alphabet").first()
+            val ch2 = repo.observeChapterProgress("ch2_vocabulary").first()
+            assertEquals(setOf("syl_yab_ya"), ch1.keys)
+            assertEquals(1, ch1["syl_yab_ya"]?.soundCorrectCount)
+            assertEquals(setOf("syl_ch2_demo"), ch2.keys)
+        } finally {
+            db.close()
+        }
     }
 }

@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.domain.model.ExerciseKind
+import com.example.domain.model.SyllableActivityKind
+import com.example.domain.model.SyllableDifficultyLevel
 import com.example.ui.screens.home.HomeScreen
 import com.example.ui.screens.learn.AlphabetGridScreen
 import com.example.ui.screens.learn.ChapterHubScreen
@@ -55,6 +57,8 @@ import com.example.ui.screens.practice.PracticeChaptersScreen
 import com.example.ui.screens.practice.PracticeHubScreen
 import com.example.ui.screens.progress.ProgressScreen
 import com.example.ui.screens.settings.SettingsScreen
+import com.example.ui.screens.syllables.SyllableActivityScreen
+import com.example.ui.screens.syllables.SyllableFormationScreen
 import com.example.ui.i18n.AppStrings
 import com.example.ui.i18n.LocalAppStrings
 import com.example.ui.viewmodel.MainViewModel
@@ -87,6 +91,13 @@ sealed interface AppDestination {
     data object MeetTifinagh : AppDestination
     data object AlphabetGrid : AppDestination
     data class LetterLesson(val letterId: String) : AppDestination
+    data class SyllableFormation(val chapterId: String) : AppDestination
+    data class SyllableActivity(
+        val chapterId: String,
+        val kind: SyllableActivityKind,
+        val level: SyllableDifficultyLevel,
+        val sessionSeed: Int
+    ) : AppDestination
     data class ExerciseSession(val kind: ExerciseKind, val reviewOnly: Boolean, val sessionSeed: Int) : AppDestination
     data class Assessment(val sessionSeed: Int) : AppDestination
 }
@@ -141,10 +152,63 @@ fun TachelhitAppScaffold(viewModel: MainViewModel) {
             onOpenIntro = { push(AppDestination.MeetTifinagh) },
             onOpenAlphabet = { push(AppDestination.AlphabetGrid) },
             onOpenLetter = { id -> push(AppDestination.LetterLesson(id)) },
+            onOpenSyllables = { push(AppDestination.SyllableFormation(dest.chapterId)) },
             onOpenChapterPracticeHub = { push(AppDestination.ChapterPracticeHub(dest.chapterId)) },
             onStartExercise = ::openExercise,
             onOpenAssessment = ::openAssessment
         )
+
+        is AppDestination.SyllableFormation -> SyllableFormationScreen(
+            chapterId = dest.chapterId,
+            uiState = uiState,
+            consonants = remember(dest.chapterId) { viewModel.getSyllableConsonants(dest.chapterId) },
+            vowels = remember(dest.chapterId) { viewModel.getSyllableVowels(dest.chapterId) },
+            syllables = remember(dest.chapterId) { viewModel.getSyllables(dest.chapterId) },
+            sequences = remember(dest.chapterId) { viewModel.getSyllableSequences(dest.chapterId) },
+            wordBridges = remember(dest.chapterId) { viewModel.getSyllableWordBridges(dest.chapterId) },
+            isPlayingAudioId = isPlayingAudioId,
+            onBack = ::pop,
+            onPlayAudio = viewModel::playAudioCue,
+            onStopAudio = viewModel::stopAudio,
+            onMarkSyllableSeen = { sylId -> viewModel.markSyllableSeen(sylId, dest.chapterId) },
+            onLaunchActivity = { kind, level ->
+                sessionSeedCounter++
+                push(AppDestination.SyllableActivity(dest.chapterId, kind, level, sessionSeedCounter))
+            }
+        )
+
+        is AppDestination.SyllableActivity -> {
+            val prompts = remember(dest.chapterId, dest.kind, dest.level, dest.sessionSeed) {
+                viewModel.buildSyllableSession(dest.chapterId, dest.kind, dest.level, dest.sessionSeed)
+            }
+            SyllableActivityScreen(
+                kind = dest.kind,
+                prompts = prompts,
+                isPlayingAudioId = isPlayingAudioId,
+                isRecordingVoice = isRecordingVoice,
+                isPlayingRecording = isPlayingRecording,
+                hasRecording = viewModel::hasRecording,
+                defaultSlowAudio = uiState.settings.defaultSlowAudio,
+                showLatinAid = uiState.settings.showLatinAid,
+                showIpa = uiState.settings.showIpa,
+                reducedMotion = uiState.settings.reducedMotion,
+                onBack = ::pop,
+                onPlayAudio = viewModel::playAudioCue,
+                onStopAudio = viewModel::stopAudio,
+                onStartRecord = viewModel::startVoiceRecord,
+                onStopRecord = viewModel::stopVoiceRecord,
+                onPlayCompare = viewModel::playCompareVoice,
+                onDeleteRecording = viewModel::deleteVoiceRecording,
+                onMarkSeen = { sylId -> viewModel.markSyllableSeen(sylId, dest.chapterId) },
+                onRecordAttempt = { sylId, kind, ok, elapsed ->
+                    viewModel.recordSyllableAttempt(sylId, kind, ok, elapsed, dest.chapterId)
+                },
+                onRetry = {
+                    sessionSeedCounter++
+                    replaceTop(AppDestination.SyllableActivity(dest.chapterId, dest.kind, dest.level, sessionSeedCounter))
+                }
+            )
+        }
 
         is AppDestination.ChapterPracticeHub -> PracticeHubScreen(
             uiState = uiState,
