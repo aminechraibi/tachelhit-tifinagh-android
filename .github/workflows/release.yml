@@ -88,21 +88,25 @@ jobs:
             exit 0
           fi
 
+          LATEST_TAG=""
+          LATEST_BODY=""
+          if LATEST_JSON=$(gh api "repos/${{ github.repository }}/releases/latest" 2>/dev/null); then
+            LATEST_TAG=$(printf '%s' "$LATEST_JSON" | jq -r '.tag_name // empty')
+            LATEST_BODY=$(printf '%s' "$LATEST_JSON" | jq -r '.body // empty')
+          fi
+
           TAG="v${CURRENT_NAME}"
           if gh api "repos/${{ github.repository }}/git/ref/tags/${TAG}" >/dev/null 2>&1; then
             echo "Tag ${TAG} already exists."
-            LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "")
             if [ "$LATEST_TAG" = "$TAG" ]; then
               echo "needs_release=false" >> "$GITHUB_OUTPUT"
               echo "release_reason=Current version ${TAG} is already published — CI only" >> "$GITHUB_OUTPUT"
               exit 0
             fi
-            echo "ERROR: Tag ${TAG} already exists but does not match latest published release (${LATEST_TAG})."
+            echo "ERROR: Tag ${TAG} already exists but does not match latest published release (${LATEST_TAG:-none})."
             exit 1
           fi
 
-          LATEST_BODY=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.body' 2>/dev/null || echo "")
-          LATEST_TAG=$(gh api "repos/${{ github.repository }}/releases/latest" --jq '.tag_name' 2>/dev/null || echo "")
           if [ -z "$LATEST_TAG" ]; then
             echo "No previous published release found — publishing initial release ${TAG}."
             echo "needs_release=true" >> "$GITHUB_OUTPUT"
@@ -111,7 +115,7 @@ jobs:
           fi
 
           PREV_NAME="${LATEST_TAG#v}"
-          PREV_CODE=$(echo "$LATEST_BODY" | grep -Eo 'versionCode:[[:space:]]*[0-9]+' | head -n1 | grep -Eo '[0-9]+' || echo "0")
+          PREV_CODE=$(printf '%s' "$LATEST_BODY" | grep -Eo 'versionCode[^0-9]*[0-9]+' | head -n1 | grep -Eo '[0-9]+' || echo "0")
 
           if [ "$CURRENT_CODE" -lt "$PREV_CODE" ]; then
             echo "ERROR: versionCode downgrade detected (${CURRENT_CODE} < ${PREV_CODE})."
@@ -202,7 +206,7 @@ jobs:
               exit 1
             fi
           done
-          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release-upload.jks"
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$RUNNER_TEMP/release-upload.jks"
           keytool -list -v \
             -keystore "$RUNNER_TEMP/release-upload.jks" \
             -storepass "$ANDROID_KEYSTORE_PASSWORD" \
